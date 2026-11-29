@@ -1,0 +1,6 @@
+{
+  "name": "خالد الجماعي | Khaled Al-Jumai",
+  "description": "المنصة الرقمية الرسمية والهوية الشخصية المتكاملة لخالد الجماعي — حسابات التواصل، المعرض، المرئيات، المدونة، والبطاقة الرقمية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

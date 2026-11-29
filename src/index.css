@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --gold-accent: #B8860B;
+  --gold-soft: #E5D5A6;
+  --font-arabic: 'IBM Plex Sans Arabic', sans-serif;
+  --font-serif-en: 'Cormorant Garamond', Georgia, serif;
+  --font-mono-num: 'IBM Plex Mono', monospace;
+  --card-radius: 16px;
+}
+
+html {
+  font-family: var(--font-arabic);
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-arabic);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-serif-en {
+  font-family: var(--font-serif-en);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+}
