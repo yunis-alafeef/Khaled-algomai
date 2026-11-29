@@ -106,6 +106,7 @@ export default defineConfig(() => {
       },
     },
     server: {
+      allowedHosts: ['sb-15yfz9cgk0zb.vercel.run'],
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
