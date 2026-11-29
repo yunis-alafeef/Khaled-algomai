@@ -1,61 +1,83 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
+import { db, SITE_OWNER_ID } from './db.ts';
+import { siteAdminAuth } from './schema.ts';
 
-const DATA_DIR = path.resolve('data');
-const AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
+const AUTH_ROW_ID = 'primary';
+const LEGACY_AUTH_FILE = path.resolve('data', 'admin-auth.json');
+const TOKEN_TTL_MS = 1000 * 60 * 60 * 12;
+let sessionSecret = '';
 
-interface StoredAuthRecord {
+interface LegacyAuthRecord {
   salt: string;
   hash: string;
-  updatedAt: string;
 }
 
-// Ephemeral fallback secret if SESSION_SECRET is not provided in environment
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-const TOKEN_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function readStoredAuth(): StoredAuthRecord | null {
+function readLegacyAuth(): LegacyAuthRecord | null {
   try {
-    if (!fs.existsSync(AUTH_FILE)) return null;
-    const raw = fs.readFileSync(AUTH_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as StoredAuthRecord;
-    if (parsed && parsed.salt && parsed.hash) {
-      return parsed;
-    }
-    return null;
+    if (!fs.existsSync(LEGACY_AUTH_FILE)) return null;
+    const record = JSON.parse(fs.readFileSync(LEGACY_AUTH_FILE, 'utf-8')) as LegacyAuthRecord;
+    return record?.salt && record?.hash ? record : null;
   } catch {
     return null;
   }
 }
 
-function writeStoredAuth(password: string): void {
-  ensureDataDir();
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  const record: StoredAuthRecord = {
-    salt,
-    hash,
-    updatedAt: new Date().toISOString(),
-  };
-  fs.writeFileSync(AUTH_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
+async function getStoredAuth() {
+  const [record] = await db
+    .select()
+    .from(siteAdminAuth)
+    .where(and(eq(siteAdminAuth.id, AUTH_ROW_ID), eq(siteAdminAuth.userId, SITE_OWNER_ID)))
+    .limit(1);
+  return record ?? null;
 }
 
-export function getAuthStatus(): {
+export async function initializeAdminAuth(): Promise<void> {
+  await db
+    .insert(siteAdminAuth)
+    .values({
+      id: AUTH_ROW_ID,
+      userId: SITE_OWNER_ID,
+      sessionSecret: crypto.randomBytes(32).toString('hex'),
+    })
+    .onConflictDoNothing();
+
+  let record = await getStoredAuth();
+  if (!record) throw new Error('Admin authentication has not been initialized.');
+
+  if (!record.passwordHash) {
+    const legacy = readLegacyAuth();
+    if (legacy) {
+      await db
+        .update(siteAdminAuth)
+        .set({ salt: legacy.salt, passwordHash: legacy.hash, updatedAt: new Date() })
+        .where(
+          and(
+            eq(siteAdminAuth.id, AUTH_ROW_ID),
+            eq(siteAdminAuth.userId, SITE_OWNER_ID),
+            isNull(siteAdminAuth.passwordHash),
+          ),
+        );
+      record = await getStoredAuth();
+    }
+  }
+
+  if (!record) throw new Error('Admin authentication has not been initialized.');
+  sessionSecret = process.env.SESSION_SECRET?.trim() || record.sessionSecret;
+}
+
+export async function getAuthStatus(): Promise<{
   hasEnvPassword: boolean;
   hasClaimedPassword: boolean;
   requiresSetup: boolean;
-} {
-  const envPass = (process.env.ADMIN_PASSWORD || '').trim();
-  const hasEnvPassword = envPass.length > 0;
-  const hasClaimedPassword = readStoredAuth() !== null;
+}> {
+  const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
+  const record = await getStoredAuth();
+  const hasEnvPassword = envPassword.length > 0;
+  const hasClaimedPassword = Boolean(record?.salt && record.passwordHash);
   return {
     hasEnvPassword,
     hasClaimedPassword,
@@ -63,53 +85,80 @@ export function getAuthStatus(): {
   };
 }
 
-export function setupInitialAdminPassword(password: string): { ok: boolean; error?: string } {
-  const status = getAuthStatus();
+export async function setupInitialAdminPassword(password: string): Promise<{ ok: boolean; error?: string }> {
+  const status = await getAuthStatus();
   if (!status.requiresSetup) {
     return { ok: false, error: 'تم إعداد كلمة مرور الإدارة مسبقاً.' };
   }
   if (!password || password.trim().length < 6) {
     return { ok: false, error: 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.' };
   }
-  writeStoredAuth(password.trim());
-  return { ok: true };
+
+  const salt = crypto.randomBytes(16).toString('hex');
+  const passwordHash = crypto.scryptSync(password.trim(), salt, 64).toString('hex');
+  const result = await db
+    .update(siteAdminAuth)
+    .set({ salt, passwordHash, updatedAt: new Date() })
+    .where(
+      and(
+        eq(siteAdminAuth.id, AUTH_ROW_ID),
+        eq(siteAdminAuth.userId, SITE_OWNER_ID),
+        isNull(siteAdminAuth.passwordHash),
+      ),
+    )
+    .returning({ id: siteAdminAuth.id });
+
+  return result.length > 0
+    ? { ok: true }
+    : { ok: false, error: 'تم إعداد كلمة مرور الإدارة مسبقاً.' };
 }
 
-export function updateAdminPassword(currentPassword: string, newPassword: string): { ok: boolean; error?: string } {
+export async function updateAdminPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ ok: boolean; error?: string }> {
   if ((process.env.ADMIN_PASSWORD || '').trim().length > 0) {
     return {
       ok: false,
       error: 'كلمة المرور مُدارة حالياً عبر متغير البيئة ADMIN_PASSWORD.',
     };
   }
-  if (!verifyAdminPassword(currentPassword)) {
+  if (!(await verifyAdminPassword(currentPassword))) {
     return { ok: false, error: 'كلمة المرور الحالية غير صحيحة.' };
   }
   if (!newPassword || newPassword.trim().length < 6) {
     return { ok: false, error: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.' };
   }
-  writeStoredAuth(newPassword.trim());
+
+  const salt = crypto.randomBytes(16).toString('hex');
+  const passwordHash = crypto.scryptSync(newPassword.trim(), salt, 64).toString('hex');
+  await db
+    .update(siteAdminAuth)
+    .set({ salt, passwordHash, updatedAt: new Date() })
+    .where(and(eq(siteAdminAuth.id, AUTH_ROW_ID), eq(siteAdminAuth.userId, SITE_OWNER_ID)));
   return { ok: true };
 }
 
-export function verifyAdminPassword(candidate: string): boolean {
+export async function verifyAdminPassword(candidate: string): Promise<boolean> {
   if (!candidate) return false;
-  const envPass = (process.env.ADMIN_PASSWORD || '').trim();
-  if (envPass.length > 0) {
-    const a = Buffer.from(candidate);
-    const b = Buffer.from(envPass);
-    if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(a, b);
+  const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
+  if (envPassword.length > 0) {
+    const candidateBuffer = Buffer.from(candidate);
+    const expectedBuffer = Buffer.from(envPassword);
+    if (candidateBuffer.length !== expectedBuffer.length) return false;
+    return crypto.timingSafeEqual(candidateBuffer, expectedBuffer);
   }
-  const stored = readStoredAuth();
-  if (!stored) return false;
-  const derived = crypto.scryptSync(candidate, stored.salt, 64);
-  const expected = Buffer.from(stored.hash, 'hex');
+
+  const record = await getStoredAuth();
+  if (!record?.salt || !record.passwordHash) return false;
+  const derived = crypto.scryptSync(candidate, record.salt, 64);
+  const expected = Buffer.from(record.passwordHash, 'hex');
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
 }
 
 export function issueAdminToken(): string {
+  if (!sessionSecret) throw new Error('Admin session signing secret has not been initialized.');
   const payload = {
     role: 'admin',
     iat: Date.now(),
@@ -117,19 +166,19 @@ export function issueAdminToken(): string {
     jti: crypto.randomBytes(12).toString('hex'),
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payloadB64).digest('base64url');
-  return `${payloadB64}.${sig}`;
+  const signature = crypto.createHmac('sha256', sessionSecret).update(payloadB64).digest('base64url');
+  return `${payloadB64}.${signature}`;
 }
 
 export function verifyAdminToken(token: string | undefined): boolean {
-  if (!token) return false;
+  if (!token || !sessionSecret) return false;
   const parts = token.split('.');
   if (parts.length !== 2) return false;
-  const [payloadB64, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payloadB64).digest('base64url');
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expectedSig);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+  const [payloadB64, signature] = parts;
+  const expectedSignature = crypto.createHmac('sha256', sessionSecret).update(payloadB64).digest('base64url');
+  const actualBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expectedSignature);
+  if (actualBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(actualBuffer, expectedBuffer)) {
     return false;
   }
   try {
