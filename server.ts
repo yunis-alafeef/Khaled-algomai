@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import heicConvert from 'heic-convert';
 import type { CustomQrItem, FullSiteDatabase, GuestbookStatus, MediaAsset, SiteContentBundle } from './src/types/site.ts';
 import {
@@ -34,21 +35,19 @@ import {
 import { siteRepository } from './server/store.ts';
 
 const PORT = Number(process.env.PORT || 3000);
-const UPLOADS_DIR = path.resolve('uploads');
+const IS_VERCEL_RUNTIME = process.env.VERCEL === '1';
+const RUNTIME_STORAGE_DIR = IS_VERCEL_RUNTIME ? '/tmp/khaled-algomai' : process.cwd();
+const UPLOADS_DIR = path.resolve(RUNTIME_STORAGE_DIR, 'uploads');
 const PUBLIC_ASSETS_DIR = path.resolve('public', 'assets', 'aistudio');
-const HEIC_CACHE_DIR = path.resolve('data', 'heic-cache');
+const HEIC_CACHE_DIR = path.resolve(RUNTIME_STORAGE_DIR, 'data', 'heic-cache');
+
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(HEIC_CACHE_DIR, { recursive: true });
 
 function asyncRoute(handler: RequestHandler): RequestHandler {
   return (req, res, next) => {
     void Promise.resolve(handler(req, res, next)).catch(next);
   };
-}
-
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-}
-if (!fs.existsSync(HEIC_CACHE_DIR)) {
-  fs.mkdirSync(HEIC_CACHE_DIR, { recursive: true });
 }
 
 const ALLOWED_MIME: Record<string, { ext: string; type: 'image' | 'video' }> = {
@@ -63,7 +62,7 @@ const ALLOWED_MIME: Record<string, { ext: string; type: 'image' | 'video' }> = {
   'video/webm': { ext: 'webm', type: 'video' },
 };
 
-async function startServer() {
+async function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   await Promise.all([siteRepository.initialize(), initializeAdminAuth()]);
@@ -78,7 +77,7 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: '16mb' }));
-  app.use('/uploads', express.static(UPLOADS_DIR));
+  app.use(IS_VERCEL_RUNTIME ? '/api/uploads' : '/uploads', express.static(UPLOADS_DIR));
 
   // Transparently decode .HEIC/.heic local assets to JPEG with disk cache so all browsers render them
   app.get('/assets/aistudio/:filename', async (req, res, next) => {
@@ -392,7 +391,7 @@ async function startServer() {
     const asset: MediaAsset = {
       id: `med-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       name: fileName.slice(0, 120) || safeFileName,
-      url: `/uploads/${safeFileName}`,
+      url: `${IS_VERCEL_RUNTIME ? '/api' : ''}/uploads/${safeFileName}`,
       type: allowed.type,
       sizeBytes: buffer.byteLength,
       createdAt: new Date().toISOString(),
@@ -407,7 +406,7 @@ async function startServer() {
     const id = req.params.id;
     const dbBefore = await siteRepository.getDatabase();
     const target = dbBefore.mediaLibrary.find((m) => m.id === id);
-    if (target && target.url.startsWith('/uploads/')) {
+    if (target && /^\/(?:api\/)?uploads\//.test(target.url)) {
       const filePart = path.basename(target.url);
       const resolvedTarget = path.resolve(UPLOADS_DIR, filePart);
       if (resolvedTarget.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolvedTarget)) {
@@ -473,20 +472,24 @@ async function startServer() {
     res.json(db);
   }));
 
-  // Vite / Static Asset Integration
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+  // Vercel serves the Vite build as static output and routes /api requests here.
+  if (!IS_VERCEL_RUNTIME) {
+    if (process.env.NODE_ENV !== 'production') {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve('dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   } else {
-    const distDir = path.resolve('dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    app.use('/api', (_req, res) => res.status(404).json({ error: 'المسار غير موجود.' }));
   }
 
   const apiErrorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -499,13 +502,21 @@ async function startServer() {
     res.status(500).json({ error: 'تعذر تنفيذ العملية حالياً.' });
   };
   app.use(apiErrorHandler);
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Khaled Al-Jumai platform running on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+export const appPromise = createApp();
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (!IS_VERCEL_RUNTIME && isDirectExecution) {
+  void appPromise
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Khaled Al-Jumai platform running on http://0.0.0.0:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start server:', err);
+      process.exit(1);
+    });
+}
