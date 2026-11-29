@@ -18,8 +18,8 @@ export default defineConfig(() => {
           name: 'خالد الجماعي | Khaled Al-Jumai',
           short_name: 'خالد الجماعي',
           description: 'المنصة الرقمية والهوية الشخصية المتكاملة لخالد الجماعي.',
-          theme_color: '#FAF8F4',
-          background_color: '#FAF8F4',
+          theme_color: '#090909',
+          background_color: '#090909',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -91,8 +91,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -102,7 +102,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

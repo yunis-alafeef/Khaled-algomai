@@ -1,4 +1,9 @@
 import type {
+  AdminCommunitySnapshot,
+  CommunityBan,
+  CommunityComment,
+  CommunityContentType,
+  CommunityFeed,
   CustomQrItem,
   FullSiteDatabase,
   GuestbookMessage,
@@ -216,6 +221,103 @@ export const api = {
       method: 'POST',
       headers: authHeaders(token),
       body: JSON.stringify(data),
+    });
+    return handleJson(res);
+  },
+
+  async fetchCommunity(contentType: CommunityContentType, contentId: string): Promise<CommunityFeed> {
+    const res = await fetch(`/api/community/${contentType}/${encodeURIComponent(contentId)}`);
+    return handleJson(res);
+  },
+
+  async submitCommunityComment(
+    contentType: CommunityContentType,
+    contentId: string,
+    payload: { authorName: string; body: string; parentId?: string; website?: string },
+  ): Promise<{ status: 'pending' | 'approved'; notice: string }> {
+    const res = await fetch(`/api/community/${contentType}/${encodeURIComponent(contentId)}/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return handleJson(res);
+  },
+
+  async toggleCommunityLike(
+    contentType: CommunityContentType,
+    contentId: string,
+  ): Promise<{ liked: boolean; likeCount: number }> {
+    const res = await fetch(`/api/community/${contentType}/${encodeURIComponent(contentId)}/like`, {
+      method: 'POST',
+    });
+    return handleJson(res);
+  },
+
+  async reportCommunityComment(id: string): Promise<{ ok: true }> {
+    const res = await fetch(`/api/community/comments/${encodeURIComponent(id)}/report`, { method: 'POST' });
+    return handleJson(res);
+  },
+
+  async fetchAdminCommunity(token: string): Promise<AdminCommunitySnapshot> {
+    const res = await fetch('/api/admin/community', { headers: authHeaders(token) });
+    return handleJson(res);
+  },
+
+  async fetchCommunityNotifications(token: string): Promise<{
+    pendingComments: number;
+    reportedComments: number;
+    pendingMessages: number;
+    newComments: number;
+    newReplies: number;
+    total: number;
+  }> {
+    const res = await fetch('/api/admin/community/notifications', { headers: authHeaders(token) });
+    return handleJson(res);
+  },
+
+  async banCommunityCommentAuthor(token: string, id: string, reason: string): Promise<CommunityBan> {
+    const res = await fetch(`/api/admin/community/${encodeURIComponent(id)}/ban`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ reason }),
+    });
+    return handleJson(res);
+  },
+
+  async removeCommunityBan(token: string, banId: string): Promise<{ deleted: number }> {
+    const res = await fetch(`/api/admin/community/bans/${encodeURIComponent(banId)}`, {
+      method: 'DELETE',
+      headers: authHeaders(token),
+    });
+    return handleJson(res);
+  },
+
+  async replyToCommunityComment(token: string, id: string, body: string): Promise<CommunityComment> {
+    const res = await fetch(`/api/admin/community/${encodeURIComponent(id)}/reply`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ body }),
+    });
+    return handleJson(res);
+  },
+
+  async moderateCommunityComment(
+    token: string,
+    id: string,
+    patch: { status?: string; isPinned?: boolean },
+  ): Promise<CommunityComment> {
+    const res = await fetch(`/api/admin/community/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: authHeaders(token),
+      body: JSON.stringify(patch),
+    });
+    return handleJson(res);
+  },
+
+  async deleteCommunityComment(token: string, id: string): Promise<{ deleted: number }> {
+    const res = await fetch(`/api/admin/community/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: authHeaders(token),
     });
     return handleJson(res);
   },

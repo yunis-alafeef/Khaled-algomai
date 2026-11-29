@@ -126,6 +126,14 @@ export const AdminSettingsPage: React.FC = () => {
             />
             <span>إتاحة زر التبديل بين الوضع النهاري والليلي للزوار</span>
           </label>
+          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.commentsRequireApproval !== false}
+              onChange={(e) => setForm({ ...form, commentsRequireApproval: e.target.checked })}
+            />
+            <span>مراجعة التعليقات قبل نشرها للزوار</span>
+          </label>
           <label className="flex items-center gap-2.5 text-sm cursor-pointer text-amber-700 dark:text-amber-400">
             <input
               type="checkbox"

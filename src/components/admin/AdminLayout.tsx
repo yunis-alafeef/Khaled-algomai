@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import useSWR from 'swr';
 import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -32,6 +33,7 @@ const adminNav = [
   { to: '/admin/qr', label: 'استوديو QR', icon: QrCode },
   { to: '/admin/appearance', label: 'استوديو المظهر', icon: Paintbrush },
   { to: '/admin/messages', label: 'إدارة الرسائل', icon: MessageSquare },
+  { to: '/admin/community', label: 'إدارة المجتمع', icon: MessageSquare },
   { to: '/admin/analytics', label: 'الإحصائيات', icon: BarChart3 },
   { to: '/admin/seo', label: 'إعدادات SEO', icon: Globe },
   { to: '/admin/settings', label: 'الإعدادات العامة', icon: Settings },
@@ -42,6 +44,11 @@ export const AdminLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const navigate = useNavigate();
+  const { data: communityNotifications } = useSWR(
+    adminToken ? 'admin-community-notifications' : null,
+    () => (adminToken ? api.fetchCommunityNotifications(adminToken) : Promise.resolve(null)),
+    { refreshInterval: 30_000, revalidateOnFocus: true },
+  );
 
   useEffect(() => {
     if (adminToken && !adminDb) {
@@ -105,6 +112,14 @@ export const AdminLayout: React.FC = () => {
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span className="truncate">{item.label}</span>
+                {item.to === '/admin/community' && communityNotifications?.total ? (
+                  <span
+                    aria-label={`${communityNotifications.total} إشعار جديد`}
+                    className="admin-notification-badge ms-auto inline-flex min-w-5 h-5 items-center justify-center rounded-full px-1 text-[10px] font-bold"
+                  >
+                    {communityNotifications.total > 99 ? '99+' : communityNotifications.total}
+                  </span>
+                ) : null}
               </NavLink>
             );
           })}
@@ -135,7 +150,7 @@ export const AdminLayout: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F5F4F1] dark:bg-[#0D0D0F] text-[#141414] dark:text-[#F5F2EB]">
+    <div className="admin-shell min-h-screen flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 border-l border-[#E2DFD7] dark:border-[#242320] bg-[#FAF9F6] dark:bg-[#121214] sticky top-0 h-screen overflow-y-auto">
         {SidebarContent}

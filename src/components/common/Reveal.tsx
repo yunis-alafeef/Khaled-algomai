@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useSite } from '../../context/SiteContext';
 
 interface RevealProps {
@@ -10,7 +10,8 @@ interface RevealProps {
 
 export const Reveal: React.FC<RevealProps> = ({ children, delay = 0, className = '' }) => {
   const { content } = useSite();
-  const enabled = content?.appearance.motionEnabled !== false;
+  const prefersReducedMotion = useReducedMotion();
+  const enabled = content?.appearance.motionEnabled !== false && !prefersReducedMotion;
 
   if (!enabled) {
     return <div className={className}>{children}</div>;

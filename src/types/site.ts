@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark';
 
-export type HeroLayoutStyle = 'split' | 'cinematic' | 'editorial';
+export type HeroLayoutStyle = 'split' | 'cinematic' | 'editorial' | 'minimal';
 
 export type CardRadiusStyle = 'sharp' | 'refined' | 'soft';
 
@@ -58,6 +58,8 @@ export interface SocialAccount {
   featuredOnHome: boolean;
 }
 
+export type VideoFormat = 'landscape' | 'reel';
+
 export interface VideoItem {
   id: string;
   title: string;
@@ -65,6 +67,8 @@ export interface VideoItem {
   url: string;
   coverUrl: string;
   category: string;
+  format?: VideoFormat;
+  platform?: string;
   duration: string;
   publishedAt: string;
   featured: boolean;
@@ -139,6 +143,49 @@ export interface GuestbookMessage {
   status: GuestbookStatus;
 }
 
+export type CommunityContentType = 'video' | 'article';
+export type CommunityCommentStatus = 'pending' | 'approved' | 'hidden' | 'reported';
+
+export interface CommunityComment {
+  id: string;
+  isBanned?: boolean;
+  contentType: CommunityContentType;
+  contentId: string;
+  parentId?: string;
+  authorName: string;
+  avatarUrl?: string;
+  body: string;
+  status: CommunityCommentStatus;
+  isPinned: boolean;
+  reportCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunityFeed {
+  comments: CommunityComment[];
+  likeCount: number;
+  liked: boolean;
+}
+
+export interface CommunityBan {
+  banId: string;
+  reason: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface AdminCommunitySnapshot {
+  comments: CommunityComment[];
+  bans: CommunityBan[];
+  counts: {
+    pending: number;
+    reported: number;
+    approved: number;
+    hidden: number;
+  };
+}
+
 export interface MediaAsset {
   id: string;
   name: string;
@@ -211,6 +258,7 @@ export interface GeneralSettings {
   showVisitCounter: boolean;
   enableGuestbook: boolean;
   enableDarkModeToggle: boolean;
+  commentsRequireApproval?: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
 }

@@ -108,6 +108,8 @@ export const AdminContentPage: React.FC = () => {
                   url: 'https://www.youtube.com/watch?v=',
                   coverUrl: mediaOptions[0]?.url || '',
                   category: 'أفلام قصيرة',
+                  format: 'landscape',
+                  platform: 'YouTube',
                   duration: '03:00',
                   publishedAt: new Date().toISOString().slice(0, 10),
                   featured: false,
@@ -132,7 +134,7 @@ export const AdminContentPage: React.FC = () => {
                 <SafeImage src={v.coverUrl} alt={v.title} className="w-28 h-20 rounded-lg object-cover shrink-0" />
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <p className="text-xs text-[#8B6508] dark:text-[#D4AF37]">
-                    {v.category} {v.featured ? '· مثبت' : ''}
+                    {v.format === 'reel' ? 'Reel · 9:16' : 'فيديو أفقي'} · {v.platform || 'مصدر مرئي'} {v.featured ? '· مثبت' : ''}
                   </p>
                   <h3 className="font-bold text-sm truncate">{v.title}</h3>
                   <div className="flex items-center gap-2 pt-1">
@@ -518,6 +520,29 @@ export const AdminContentPage: React.FC = () => {
               dir="ltr"
             />
             {renderMediaPicker(editVideo.coverUrl, (url) => setEditVideo({ ...editVideo, coverUrl: url }))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="space-y-1 text-xs">
+                <span className="block font-medium">تنسيق العرض</span>
+                <select
+                  value={editVideo.format || 'landscape'}
+                  onChange={(e) => setEditVideo({ ...editVideo, format: e.target.value as VideoItem['format'] })}
+                  className="w-full rounded-xl border border-[#E2DFD7] dark:border-[#2E2A22] bg-[#FAF8F4] dark:bg-[#1A1916] px-3 py-2 text-sm"
+                >
+                  <option value="landscape">فيديو أفقي</option>
+                  <option value="reel">Reel عمودي 9:16</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="block font-medium">المنصة الأصلية</span>
+                <input
+                  type="text"
+                  value={editVideo.platform || ''}
+                  onChange={(e) => setEditVideo({ ...editVideo, platform: e.target.value })}
+                  placeholder="YouTube، Instagram، TikTok..."
+                  className="w-full rounded-xl border border-[#E2DFD7] dark:border-[#2E2A22] bg-[#FAF8F4] dark:bg-[#1A1916] px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <input
                 type="text"

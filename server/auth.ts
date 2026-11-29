@@ -206,3 +206,49 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   }
   next();
 }
+
+const COMMUNITY_VISITOR_COOKIE = 'khaled_visitor';
+const COMMUNITY_VISITOR_TTL_MS = 1000 * 60 * 60 * 24 * 365;
+
+function verifyCommunityVisitorToken(token: string): string | null {
+  if (!sessionSecret) return null;
+  const [payload, signature, extra] = token.split('.');
+  if (!payload || !signature || extra) return null;
+  const expected = crypto.createHmac('sha256', sessionSecret).update(payload).digest('base64url');
+  const expectedBuffer = Buffer.from(expected);
+  const actualBuffer = Buffer.from(signature);
+  if (expectedBuffer.length !== actualBuffer.length || !crypto.timingSafeEqual(expectedBuffer, actualBuffer)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { id?: string; exp?: number };
+    return typeof parsed.id === 'string' && typeof parsed.exp === 'number' && parsed.exp > Date.now()
+      ? parsed.id
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getOrCreateCommunityVisitorId(req: Request, res: Response): string {
+  const cookie = (req.headers.cookie || '').split(';').map((entry) => entry.trim()).find((entry) => entry.startsWith(`${COMMUNITY_VISITOR_COOKIE}=`));
+  let token = '';
+  if (cookie) {
+    try {
+      token = decodeURIComponent(cookie.slice(COMMUNITY_VISITOR_COOKIE.length + 1));
+    } catch {
+      token = '';
+    }
+  }
+  const existingId = token.length <= 2048 && token ? verifyCommunityVisitorToken(token) : null;
+  if (existingId) return existingId;
+
+  const id = crypto.randomBytes(24).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ id, exp: Date.now() + COMMUNITY_VISITOR_TTL_MS })).toString('base64url');
+  const signature = crypto.createHmac('sha256', sessionSecret).update(payload).digest('base64url');
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append(
+    'Set-Cookie',
+    `${COMMUNITY_VISITOR_COOKIE}=${payload}.${signature}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}`,
+  );
+  return id;
+}

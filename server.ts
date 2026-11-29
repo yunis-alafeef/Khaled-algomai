@@ -15,7 +15,22 @@ import {
   updateAdminPassword,
   verifyAdminPassword,
   verifyAdminToken,
+  getOrCreateCommunityVisitorId,
 } from './server/auth.ts';
+import {
+  CommunityError,
+  createCommunityBan,
+  createPublicComment,
+  deleteAdminCommunityComment,
+  deleteCommunityBan,
+  getAdminCommunitySnapshot,
+  getRecentCommunityActivity,
+  getCommunityFeed,
+  replyAsAdmin,
+  reportCommunityComment,
+  toggleCommunityLike,
+  updateAdminCommunityComment,
+} from './server/community.ts';
 import { siteRepository } from './server/store.ts';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -50,7 +65,17 @@ const ALLOWED_MIME: Record<string, { ext: string; type: 'image' | 'video' }> = {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   await Promise.all([siteRepository.initialize(), initializeAdminAuth()]);
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=63072000');
+    }
+    next();
+  });
 
   app.use(express.json({ limit: '16mb' }));
   app.use('/uploads', express.static(UPLOADS_DIR));
@@ -110,6 +135,95 @@ async function startServer() {
       },
       isDraftPreview: isAdmin,
     });
+  }));
+
+  // Public community endpoints for published articles and videos
+  app.get('/api/community/:contentType/:contentId', asyncRoute(async (req, res) => {
+    const visitorId = getOrCreateCommunityVisitorId(req, res);
+    const feed = await getCommunityFeed(req.params.contentType, req.params.contentId, visitorId);
+    res.json(feed);
+  }));
+
+  app.post('/api/community/:contentType/:contentId/comments', asyncRoute(async (req, res) => {
+    const visitorId = getOrCreateCommunityVisitorId(req, res);
+    const result = await createPublicComment({
+      contentType: req.params.contentType,
+      contentId: req.params.contentId,
+      visitorId,
+      clientIp: req.ip || req.socket.remoteAddress || 'unknown',
+      authorName: req.body?.authorName,
+      body: req.body?.body,
+      parentId: req.body?.parentId,
+      honeypot: req.body?.website,
+    });
+    res.status(201).json(result);
+  }));
+
+  app.post('/api/community/:contentType/:contentId/like', asyncRoute(async (req, res) => {
+    const visitorId = getOrCreateCommunityVisitorId(req, res);
+    const result = await toggleCommunityLike({
+      contentType: req.params.contentType,
+      contentId: req.params.contentId,
+      visitorId,
+      clientIp: req.ip || req.socket.remoteAddress || 'unknown',
+    });
+    res.json(result);
+  }));
+
+  app.post('/api/community/comments/:id/report', asyncRoute(async (req, res) => {
+    const result = await reportCommunityComment({
+      id: req.params.id,
+      clientIp: req.ip || req.socket.remoteAddress || 'unknown',
+    });
+    res.json(result);
+  }));
+
+  // Admin community moderation and notifications
+  app.get('/api/admin/community/notifications', requireAdmin, asyncRoute(async (_req, res) => {
+    const [community, activity, database] = await Promise.all([
+      getAdminCommunitySnapshot(),
+      getRecentCommunityActivity(),
+      siteRepository.getDatabase(),
+    ]);
+    const pendingMessages = database.guestbook.filter((message) => message.status === 'pending').length;
+    res.json({
+      pendingComments: community.counts.pending,
+      reportedComments: community.counts.reported,
+      pendingMessages,
+      ...activity,
+      total: community.counts.pending + community.counts.reported + pendingMessages + activity.newComments + activity.newReplies,
+    });
+  }));
+
+  app.get('/api/admin/community', requireAdmin, asyncRoute(async (req, res) => {
+    const search = typeof req.query.search === 'string' ? req.query.search : '';
+    res.json(await getAdminCommunitySnapshot(search));
+  }));
+
+  app.post('/api/admin/community/:id/ban', requireAdmin, asyncRoute(async (req, res) => {
+    const ban = await createCommunityBan(req.params.id, req.body?.reason);
+    res.status(201).json(ban);
+  }));
+
+  app.delete('/api/admin/community/bans/:banId', requireAdmin, asyncRoute(async (req, res) => {
+    res.json(await deleteCommunityBan(req.params.banId));
+  }));
+
+  app.post('/api/admin/community/:id/reply', requireAdmin, asyncRoute(async (req, res) => {
+    const reply = await replyAsAdmin(req.params.id, req.body?.body);
+    res.status(201).json(reply);
+  }));
+
+  app.patch('/api/admin/community/:id', requireAdmin, asyncRoute(async (req, res) => {
+    const updated = await updateAdminCommunityComment(req.params.id, {
+      status: req.body?.status,
+      isPinned: req.body?.isPinned,
+    });
+    res.json(updated);
+  }));
+
+  app.delete('/api/admin/community/:id', requireAdmin, asyncRoute(async (req, res) => {
+    res.json(await deleteAdminCommunityComment(req.params.id));
   }));
 
   // Analytics Endpoints
@@ -377,6 +491,11 @@ async function startServer() {
 
   const apiErrorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     console.error('Request failed:', error instanceof Error ? error.message : 'Unknown error');
+    if (error instanceof CommunityError) {
+      if (error.statusCode === 429) res.setHeader('Retry-After', '60');
+      res.status(error.statusCode).json({ error: error.message });
+      return;
+    }
     res.status(500).json({ error: 'تعذر تنفيذ العملية حالياً.' });
   };
   app.use(apiErrorHandler);

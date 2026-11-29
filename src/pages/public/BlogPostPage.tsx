@@ -4,6 +4,7 @@ import { ArrowRight, Copy, Share2 } from 'lucide-react';
 import { useSite } from '../../context/SiteContext';
 import { SafeImage } from '../../components/common/SafeImage';
 import { Reveal } from '../../components/common/Reveal';
+import { CommunityComments } from '../../components/common/CommunityComments';
 
 export const BlogPostPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -118,6 +119,8 @@ export const BlogPostPage: React.FC = () => {
             </button>
           </div>
         </div>
+
+        <CommunityComments contentType="article" contentId={post.id} heading="التعليقات حول المقال" />
 
         {/* Related Articles */}
         {related.length > 0 && (
