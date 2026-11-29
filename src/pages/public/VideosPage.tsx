@@ -1,17 +1,32 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Play, Share2, X } from 'lucide-react';
+import { ArrowLeft, Film, Play, Share2, X } from 'lucide-react';
 import { useSite } from '../../context/SiteContext';
 import { api } from '../../services/api';
 import type { VideoItem } from '../../types/site';
 import { SafeImage } from '../../components/common/SafeImage';
 import { VideoEmbed } from '../../components/common/VideoEmbed';
 import { Reveal } from '../../components/common/Reveal';
+import { CommunityComments } from '../../components/common/CommunityComments';
+
+function getPlatformLabel(video: VideoItem): string {
+  if (video.platform?.trim()) return video.platform.trim();
+  try {
+    const hostname = new URL(video.url).hostname.replace(/^www\./, '');
+    if (hostname.includes('youtube')) return 'YouTube';
+    if (hostname.includes('vimeo')) return 'Vimeo';
+    if (hostname.includes('tiktok')) return 'TikTok';
+    if (hostname.includes('instagram')) return 'Instagram';
+    return hostname;
+  } catch {
+    return 'Khaled Studio';
+  }
+}
 
 export const VideosPage: React.FC = () => {
   const { content, loading, notify } = useSite();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedCategory, setSelectedCategory] = useState<string>('الكل');
+  const [selectedCategory, setSelectedCategory] = useState('الكل');
   const [activeVideo, setActiveVideo] = useState<VideoItem | null>(null);
 
   const videos = useMemo(() => {
@@ -19,207 +34,211 @@ export const VideosPage: React.FC = () => {
     return [...content.videos].sort((a, b) => Number(b.featured) - Number(a.featured) || a.order - b.order);
   }, [content]);
 
-  const categories = useMemo(() => {
-    const cats = Array.from(new Set(videos.map((v) => v.category)));
-    return ['الكل', ...cats];
-  }, [videos]);
+  const categories = useMemo(() => ['الكل', ...Array.from(new Set(videos.map((video) => video.category)))], [videos]);
 
   const filteredVideos = useMemo(() => {
     if (selectedCategory === 'الكل') return videos;
-    return videos.filter((v) => v.category === selectedCategory);
+    return videos.filter((video) => video.category === selectedCategory);
   }, [videos, selectedCategory]);
 
-  // Support direct independent video URL: /videos?v=vid-1
   useEffect(() => {
-    const vParam = searchParams.get('v');
-    if (vParam && videos.length > 0) {
-      const found = videos.find((v) => v.id === vParam);
-      if (found) {
-        setActiveVideo(found);
-      }
-    }
+    const videoId = searchParams.get('v');
+    if (!videoId || videos.length === 0) return;
+    setActiveVideo(videos.find((video) => video.id === videoId) || null);
   }, [searchParams, videos]);
 
-  const handleOpenVideo = (vid: VideoItem) => {
-    setActiveVideo(vid);
-    setSearchParams({ v: vid.id });
-    void api.recordVideoView(vid.id);
+  useEffect(() => {
+    if (!activeVideo) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeVideo();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [activeVideo]);
+
+  const openVideo = (video: VideoItem) => {
+    setActiveVideo(video);
+    setSearchParams({ v: video.id });
+    void api.recordVideoView(video.id);
   };
 
-  const handleCloseVideo = () => {
+  const closeVideo = () => {
     setActiveVideo(null);
     setSearchParams({});
   };
 
-  const handleShareVideo = async (vid: VideoItem) => {
-    const shareUrl = `${window.location.origin}/videos?v=${encodeURIComponent(vid.id)}`;
+  const shareVideo = async (video: VideoItem) => {
+    const shareUrl = `${window.location.origin}/videos?v=${encodeURIComponent(video.id)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      notify('تم نسخ رابط الفيديو المستقل للمشاركة.');
+      notify('تم نسخ رابط الفيديو للمشاركة.');
     } catch {
       notify('تعذر نسخ الرابط.', 'error');
     }
   };
 
   if (loading || !content) {
-    return <div className="mx-auto max-w-6xl px-5 py-16 text-center text-sm text-[#78716C]">جاري التحميل...</div>;
+    return <div className="page-frame py-16 text-center text-sm text-[var(--muted)]">جارٍ تجهيز المكتبة المرئية...</div>;
   }
+
+  const reels = filteredVideos.filter((video) => video.format === 'reel');
+  const standardVideos = filteredVideos.filter((video) => video.format !== 'reel');
 
   return (
     <div className="py-10 sm:py-14">
-      <div className="mx-auto max-w-6xl px-5 sm:px-6 space-y-10">
+      <div className="page-frame">
         <Reveal>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <p className="text-xs font-semibold text-[#8B6508] dark:text-[#D4AF37]">المرئيات · Featured Videos</p>
-              <h1 className="text-3xl sm:text-4xl font-bold">مكتبة الفيديوهات المختارة</h1>
-              <p className="text-sm sm:text-base text-[#57534E] dark:text-[#A8A29E]">
-                أعمال مرئية، أفلام قصيرة، ومقاطع من الكواليس والرحلات قابلة للمشاهدة والمشاركة المباشرة.
+          <header className="videos-hero">
+            <div>
+              <p className="site-kicker">Moving image · Reels & Films</p>
+              <h1 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight sm:text-5xl">مكتبة المرئيات</h1>
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--muted)] sm:text-base">
+                مقاطع عمودية وأفلام قصيرة من الرحلات، خلف العدسة، وتفاصيل الضوء والعمارة.
               </p>
             </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#EFE9DA]/70 dark:bg-[#191815] p-1">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap min-h-[38px] ${
-                    selectedCategory === cat
-                      ? 'bg-white dark:bg-[#26241F] text-[#141414] dark:text-white shadow-xs'
-                      : 'text-[#57534E] dark:text-[#A8A29E] hover:text-[#141414] dark:hover:text-white'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
+            <span className="videos-hero__index font-serif-en">01 / {String(videos.length).padStart(2, '0')}</span>
+          </header>
         </Reveal>
 
+        <div className="mt-8 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="تصنيفات الفيديوهات">
+          {categories.map((category) => (
+            <button
+              key={category}
+              type="button"
+              aria-pressed={selectedCategory === category}
+              onClick={() => setSelectedCategory(category)}
+              className={`video-filter ${selectedCategory === category ? 'video-filter--active' : ''}`}
+            >
+              {category}
+            </button>
+          ))}
+        </div>
+
         {filteredVideos.length === 0 ? (
-          <div className="rounded-2xl border border-[#E5DEC9] dark:border-[#2E2A22] bg-white dark:bg-[#141416] p-12 text-center text-sm text-[#78716C]">
-            لا توجد فيديوهات في هذا التصنيف حالياً.
+          <div className="admin-empty mt-8">
+            <Film className="h-6 w-6 text-[var(--gold-ink)]" />
+            <p className="text-sm font-medium">لا توجد أعمال مرئية في هذا التصنيف حالياً.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredVideos.map((vid, idx) => (
-              <Reveal key={vid.id} delay={idx * 0.04}>
-                <article
-                  className="flex flex-col border border-[#E5DEC9] dark:border-[#2A261E] bg-white dark:bg-[#141416] overflow-hidden h-full"
-                  style={{ borderRadius: 'var(--card-radius, 14px)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleOpenVideo(vid)}
-                    className="group relative aspect-video w-full overflow-hidden bg-[#141414] text-right"
-                  >
-                    <SafeImage
-                      src={vid.coverUrl}
-                      alt={vid.title}
-                      className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                    <div className="absolute bottom-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#C59B27] text-white shadow-md">
-                      <Play className="w-4 h-4 fill-current" />
-                    </div>
-                    <span className="absolute bottom-3 left-3 font-mono-num text-xs text-white/90 bg-black/55 px-2 py-0.5 rounded">
-                      {vid.duration}
-                    </span>
-                  </button>
-
-                  <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2 text-xs text-[#78716C] dark:text-[#A8A29E]">
-                        <span className="text-[#8B6508] dark:text-[#D4AF37] font-medium">{vid.category}</span>
-                        {vid.featured && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-[#B8860B] dark:text-[#D4AF37]">مميز</span>
-                          </>
-                        )}
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono-num">{vid.publishedAt}</span>
-                      </div>
-
-                      <h2 className="text-lg font-bold leading-snug">{vid.title}</h2>
-                      <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#A8A29E] line-clamp-3">
-                        {vid.description}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#F3EFE6] dark:border-[#22201C]">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenVideo(vid)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#141414] dark:bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-white dark:text-[#141414] min-h-[40px]"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>مشاهدة</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void handleShareVideo(vid)}
-                        aria-label="مشاركة رابط الفيديو"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DEC9] dark:border-[#2E2A22] px-3 py-2 text-xs font-medium hover:border-[#C59B27] min-h-[40px]"
-                      >
-                        <Share2 className="w-3.5 h-3.5 text-[#8B6508] dark:text-[#D4AF37]" />
-                        <span>مشاركة</span>
-                      </button>
-                    </div>
+          <div className="mt-8 grid gap-10">
+            {reels.length > 0 && (
+              <section aria-labelledby="reels-title">
+                <div className="mb-4 flex items-end justify-between gap-4">
+                  <div>
+                    <p className="site-kicker">Short form · 9:16</p>
+                    <h2 id="reels-title" className="mt-1 text-xl font-semibold">Reels ومقاطع عمودية</h2>
                   </div>
-                </article>
-              </Reveal>
-            ))}
+                  <span className="text-xs text-[var(--muted)]">{reels.length} مقاطع</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                  {reels.map((video, index) => (
+                    <Reveal key={video.id} delay={index * 0.035}>
+                      <article className="reel-library-card">
+                        <button type="button" onClick={() => openVideo(video)} className="reel-library-card__poster">
+                          <SafeImage src={video.coverUrl} alt={video.title} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
+                          <span className="reel-card__shade" />
+                          <span className="reel-card__play"><Play className="h-4 w-4 fill-current" /></span>
+                          <span className="reel-card__content">
+                            <span className="flex items-center justify-between gap-2 text-[10px] text-white/80">
+                              <span>{getPlatformLabel(video)}</span><span>{video.duration}</span>
+                            </span>
+                            <span className="line-clamp-2 text-sm font-semibold leading-5">{video.title}</span>
+                            <span className="text-[10px] text-white/70">{video.views.toLocaleString('en-US')} مشاهدة</span>
+                          </span>
+                        </button>
+                        <button type="button" onClick={() => void shareVideo(video)} className="reel-library-card__share" aria-label={`مشاركة ${video.title}`}>
+                          <Share2 className="h-3.5 w-3.5" /> مشاركة
+                        </button>
+                      </article>
+                    </Reveal>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {standardVideos.length > 0 && (
+              <section aria-labelledby="films-title">
+                <div className="mb-4 flex items-end justify-between gap-4">
+                  <div>
+                    <p className="site-kicker">Films · Selected work</p>
+                    <h2 id="films-title" className="mt-1 text-xl font-semibold">أفلام ومشاريع مرئية</h2>
+                  </div>
+                  <span className="text-xs text-[var(--muted)]">{standardVideos.length} أعمال</span>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {standardVideos.map((video, index) => (
+                    <Reveal key={video.id} delay={index * 0.04}>
+                      <article className="video-editorial-card site-card">
+                        <button type="button" onClick={() => openVideo(video)} className="video-editorial-card__media text-right">
+                          <SafeImage src={video.coverUrl} alt={video.title} className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.04]" />
+                          <span className="video-editorial-card__play"><Play className="h-4 w-4 fill-current" /></span>
+                          <span className="video-editorial-card__duration">{video.duration}</span>
+                        </button>
+                        <div className="grid gap-2 p-4">
+                          <div className="flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                            <span className="text-[var(--gold-ink)]">{video.category}</span><span aria-hidden="true">·</span><span>{getPlatformLabel(video)}</span>
+                          </div>
+                          <h2 className="line-clamp-2 text-base font-semibold leading-6">{video.title}</h2>
+                          <p className="line-clamp-3 text-xs leading-5 text-[var(--muted)]">{video.description}</p>
+                          <div className="mt-1 flex items-center justify-between border-t border-[var(--line)] pt-3">
+                            <span className="text-[11px] text-[var(--muted)]">{video.views.toLocaleString('en-US')} مشاهدة</span>
+                            <button type="button" onClick={() => void shareVideo(video)} className="community-text-button"><Share2 className="h-3.5 w-3.5" /> مشاركة</button>
+                          </div>
+                        </div>
+                      </article>
+                    </Reveal>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         )}
       </div>
 
       {activeVideo && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-          onClick={handleCloseVideo}
-        >
+        <div className="video-overlay" onClick={closeVideo}>
           <div
-            className="w-full max-w-3xl rounded-2xl border border-[#E5DEC9] dark:border-[#2E2A22] bg-white dark:bg-[#141416] p-4 sm:p-6 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className={`video-dialog ${activeVideo.format === 'reel' ? 'video-dialog--reel' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="video-dialog-title"
+            onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs text-[#8B6508] dark:text-[#D4AF37]">
-                  {activeVideo.category} · {activeVideo.publishedAt}
-                </p>
-                <h3 className="text-lg font-bold mt-1">{activeVideo.title}</h3>
+            <div className="video-dialog__player">
+              <div className="video-dialog__head">
+                <div className="min-w-0 flex-1">
+                  <p className="site-kicker">{getPlatformLabel(activeVideo)} · {activeVideo.publishedAt}</p>
+                  <h2 id="video-dialog-title" className="mt-1 truncate text-base font-semibold">{activeVideo.title}</h2>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button type="button" onClick={() => void shareVideo(activeVideo)} aria-label="مشاركة رابط الفيديو" className="video-dialog__share-button site-secondary-button min-h-10 px-3 text-xs">
+                    <Share2 className="h-3.5 w-3.5" /> <span>مشاركة</span>
+                  </button>
+                  <button type="button" onClick={closeVideo} aria-label="إغلاق مشغل الفيديو" className="theme-toggle">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleShareVideo(activeVideo)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DEC9] dark:border-[#2E2A22] px-3 py-2 text-xs font-medium min-h-[40px]"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>نسخ الرابط</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCloseVideo}
-                  aria-label="إغلاق"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5DEC9] dark:border-[#2E2A22]"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+              <VideoEmbed
+                url={activeVideo.url}
+                title={activeVideo.title}
+                coverUrl={activeVideo.coverUrl}
+                embeddable={activeVideo.embeddable}
+                isVertical={activeVideo.format === 'reel'}
+              />
+              <p className="text-sm leading-6 text-[var(--muted)]">{activeVideo.description}</p>
+              <a href={activeVideo.url} target="_blank" rel="noopener noreferrer" className="section-link text-xs">
+                فتح في {getPlatformLabel(activeVideo)} <ArrowLeft className="h-3.5 w-3.5" />
+              </a>
             </div>
-
-            <VideoEmbed
-              url={activeVideo.url}
-              title={activeVideo.title}
-              coverUrl={activeVideo.coverUrl}
-              embeddable={activeVideo.embeddable}
-            />
-
-            <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#A8A29E]">{activeVideo.description}</p>
+            <div className="video-dialog__community">
+              <CommunityComments contentType="video" contentId={activeVideo.id} heading="التعليقات والإعجابات" />
+            </div>
           </div>
         </div>
       )}

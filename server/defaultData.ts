@@ -440,7 +440,7 @@ const initialContent: SiteContentBundle = {
         title: 'أحدث الصور',
         subtitle: 'لقطات من العدسة والأرشيف البصري',
         visible: true,
-        order: 4,
+        order: 5,
         backgroundTone: 'ivory',
       },
       {
@@ -448,7 +448,7 @@ const initialContent: SiteContentBundle = {
         title: 'المقالات المميزة',
         subtitle: 'كتابات في الفكر والإبداع والتجربة',
         visible: true,
-        order: 5,
+        order: 6,
         backgroundTone: 'default',
       },
       {
@@ -456,7 +456,7 @@ const initialContent: SiteContentBundle = {
         title: 'نبذة عن خالد',
         subtitle: 'القصة الشخصية والاهتمامات',
         visible: true,
-        order: 6,
+        order: 4,
         backgroundTone: 'ivory',
       },
       {
@@ -483,8 +483,8 @@ const initialContent: SiteContentBundle = {
       'يمكنك متابعة أحدث الأعمال عبر المنصات الاجتماعية، أو تنزيل البطاقة الرقمية ورمز QR للمشاركة الفورية.',
   },
   appearance: {
-    defaultTheme: 'light',
-    goldAccent: '#B8860B',
+    defaultTheme: 'dark',
+    goldAccent: '#D4AF37',
     fontFamily: 'IBM Plex Sans Arabic',
     heroStyle: 'split',
     cardRadius: 'refined',
@@ -506,6 +506,7 @@ const initialContent: SiteContentBundle = {
     showVisitCounter: true,
     enableGuestbook: true,
     enableDarkModeToggle: true,
+    commentsRequireApproval: true,
     maintenanceMode: false,
     maintenanceMessage: 'يتم تحديث المنصة حالياً لتجربة أرقى، نعود قريباً.',
   },

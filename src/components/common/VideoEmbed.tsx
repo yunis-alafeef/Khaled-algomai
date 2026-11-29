@@ -3,7 +3,7 @@ import { ExternalLink, Play } from 'lucide-react';
 
 export function isSafeExternalUrl(rawUrl: string): boolean {
   if (!rawUrl) return false;
-  if (rawUrl.startsWith('/')) return true;
+  if (rawUrl.startsWith('/') && !rawUrl.startsWith('//')) return true;
   try {
     const parsed = new URL(rawUrl);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -21,7 +21,8 @@ export function getEmbedInfo(rawUrl: string): { kind: 'youtube' | 'vimeo' | 'vid
 
   try {
     const u = new URL(rawUrl);
-    if (u.hostname.includes('youtube.com')) {
+    const hostname = u.hostname.toLowerCase();
+    if (hostname === 'youtube.com' || hostname.endsWith('.youtube.com')) {
       const id = u.searchParams.get('v');
       if (id) return { kind: 'youtube', embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` };
       const parts = u.pathname.split('/').filter(Boolean);
@@ -29,11 +30,11 @@ export function getEmbedInfo(rawUrl: string): { kind: 'youtube' | 'vimeo' | 'vid
         return { kind: 'youtube', embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(parts[1])}` };
       }
     }
-    if (u.hostname === 'youtu.be') {
+    if (hostname === 'youtu.be') {
       const id = u.pathname.replace('/', '');
       if (id) return { kind: 'youtube', embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` };
     }
-    if (u.hostname.includes('vimeo.com')) {
+    if (hostname === 'vimeo.com' || hostname.endsWith('.vimeo.com')) {
       const id = u.pathname.split('/').filter(Boolean)[0];
       if (id && /^\d+$/.test(id)) {
         return { kind: 'vimeo', embedUrl: `https://player.vimeo.com/video/${id}` };
@@ -51,10 +52,12 @@ interface VideoEmbedProps {
   title: string;
   coverUrl?: string;
   embeddable: boolean;
+  isVertical?: boolean;
 }
 
-export const VideoEmbed: React.FC<VideoEmbedProps> = ({ url, title, coverUrl, embeddable }) => {
+export const VideoEmbed: React.FC<VideoEmbedProps> = ({ url, title, coverUrl, embeddable, isVertical = false }) => {
   const info = getEmbedInfo(url);
+  const aspectClass = isVertical ? 'video-embed--vertical' : 'video-embed--landscape';
 
   if (embeddable && info.kind === 'video' && info.embedUrl) {
     return (
@@ -63,18 +66,21 @@ export const VideoEmbed: React.FC<VideoEmbedProps> = ({ url, title, coverUrl, em
         poster={coverUrl}
         controls
         playsInline
-        className="w-full aspect-video rounded-xl bg-black object-contain"
+        preload="none"
+        className={`${aspectClass} rounded-xl bg-black object-contain`}
       />
     );
   }
 
   if (embeddable && (info.kind === 'youtube' || info.kind === 'vimeo') && info.embedUrl) {
     return (
-      <div className="relative w-full aspect-video overflow-hidden rounded-xl bg-black">
+      <div className={`relative ${aspectClass} overflow-hidden rounded-xl bg-black`}>
         <iframe
           src={info.embedUrl}
           title={title}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          loading="eager"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
           className="absolute inset-0 h-full w-full border-0"
         />
@@ -83,11 +89,13 @@ export const VideoEmbed: React.FC<VideoEmbedProps> = ({ url, title, coverUrl, em
   }
 
   return (
-    <div className="relative w-full aspect-video overflow-hidden rounded-xl border border-[#E5DEC9] dark:border-[#2E2A22] bg-[#141414]">
+    <div className={`relative ${aspectClass} overflow-hidden rounded-xl border border-[#E5DEC9] dark:border-[#2E2A22] bg-[#141414]`}>
       {coverUrl && (
         <img
           src={coverUrl}
           alt={title}
+          loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           className="h-full w-full object-cover opacity-55"
         />

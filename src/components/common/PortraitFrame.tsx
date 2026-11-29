@@ -8,6 +8,9 @@ interface PortraitFrameProps {
   className?: string;
   aspectClass?: string;
   showSlotHint?: boolean;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
+  sizes?: string;
 }
 
 export const PortraitFrame: React.FC<PortraitFrameProps> = ({
@@ -17,6 +20,9 @@ export const PortraitFrame: React.FC<PortraitFrameProps> = ({
   className = '',
   aspectClass = 'aspect-[3/4]',
   showSlotHint = false,
+  loading = 'lazy',
+  fetchPriority = 'auto',
+  sizes = '(max-width: 768px) 90vw, 42vw',
 }) => {
   const [failed, setFailed] = useState(false);
   const hasPhoto = Boolean(src && src.trim().length > 0 && !failed);
@@ -31,6 +37,10 @@ export const PortraitFrame: React.FC<PortraitFrameProps> = ({
           src={src}
           alt={`${nameAr} | ${nameEn}`}
           referrerPolicy="no-referrer"
+          loading={loading}
+          fetchPriority={fetchPriority}
+          decoding="async"
+          sizes={sizes}
           onError={() => setFailed(true)}
           className="h-full w-full object-cover object-[50%_28%]"
         />

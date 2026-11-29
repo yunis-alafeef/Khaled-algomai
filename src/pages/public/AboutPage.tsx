@@ -34,7 +34,7 @@ export const AboutPage: React.FC = () => {
               className="relative h-48 sm:h-64 lg:h-80 overflow-hidden border border-[#E5DEC9] dark:border-[#2E2A22]"
               style={{ borderRadius: 'var(--card-radius, 16px)' }}
             >
-              <SafeImage src={profile.coverUrl} alt="غلاف خالد الجماعي" className="h-full w-full object-cover" />
+              <SafeImage src={profile.coverUrl} alt="غلاف خالد الجماعي" loading="eager" fetchPriority="high" className="h-full w-full object-cover" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
               <div className="absolute bottom-4 right-5 text-white">
                 <p className="text-xs text-[#E5C158]">{profile.location}</p>

@@ -73,9 +73,13 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else {
       root.classList.remove('dark');
     }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'dark' ? '#090909' : '#F4F1E9');
 
     if (siteContent) {
-      root.style.setProperty('--gold-accent', siteContent.appearance.goldAccent || '#B8860B');
+      const configuredGold = siteContent.appearance.goldAccent || '#D4AF37';
+      const gold = configuredGold.toLowerCase() === '#b8860b' ? '#D4AF37' : configuredGold;
+      root.style.setProperty('--gold-accent', gold);
+      root.style.setProperty('--gold-primary', gold);
       const fontMap: Record<string, string> = {
         'IBM Plex Sans Arabic': "'IBM Plex Sans Arabic', sans-serif",
         Tajawal: "'Tajawal', sans-serif",

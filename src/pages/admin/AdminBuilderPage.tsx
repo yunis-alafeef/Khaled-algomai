@@ -148,9 +148,10 @@ export const AdminBuilderPage: React.FC = () => {
                   onChange={(e) => setHeroStyle(e.target.value as HeroLayoutStyle)}
                   className="w-full rounded-xl border border-[#E2DFD7] dark:border-[#2E2A22] bg-[#FAF8F4] dark:bg-[#1A1916] px-3 py-2 text-sm min-h-[42px]"
                 >
-                  <option value="split">تقسيم تحريري (Split Editorial)</option>
-                  <option value="cinematic">غلاف سينمائي كامل (Cinematic Cover)</option>
-                  <option value="editorial">تمركز عمودي فاخر (Centered Editorial)</option>
+                  <option value="split">Portrait Layout · صورة ونص متوازنان</option>
+                  <option value="cinematic">Cinematic Layout · غلاف سينمائي</option>
+                  <option value="editorial">Editorial Layout · صورة تحريرية</option>
+                  <option value="minimal">Minimal Luxury · فخامة بسيطة</option>
                 </select>
               </div>
 
