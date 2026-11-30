@@ -1,5 +1,8 @@
 import type { FullSiteDatabase, SiteContentBundle } from '../src/types/site.ts';
 
+export const DEFAULT_PROFILE_PORTRAIT_URL =
+  'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Screenshot_20261130_030917_Gallery-kNSYeHdRhe99ieN9uzw5hPtnP0And2.jpg';
+
 const initialContent: SiteContentBundle = {
   profile: {
     nameAr: 'خالد الجماعي',
@@ -16,7 +19,7 @@ const initialContent: SiteContentBundle = {
     email: 'contact@khaledaljumai.com',
     phone: '+966 50 000 0000',
     websiteUrl: 'https://khaledaljumai.com',
-    portraitUrl: '/assets/aistudio/IMG_0144_3c59951a.HEIC',
+    portraitUrl: DEFAULT_PROFILE_PORTRAIT_URL,
     coverUrl: '/src/assets/images/editorial_architecture_gold_1795987268338.jpg',
     interests: [
       'التصوير الفوتوغرافي المعماري',
@@ -549,7 +552,7 @@ export function createInitialDatabase(): FullSiteDatabase {
       {
         id: 'med-khaled-portrait',
         name: 'الصورة الشخصية لخالد الجماعي',
-        url: '/assets/aistudio/IMG_0144_3c59951a.HEIC',
+        url: DEFAULT_PROFILE_PORTRAIT_URL,
         type: 'image',
         createdAt: '2026-11-29T13:46:00.000Z',
         folder: 'الهوية الشخصية',

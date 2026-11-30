@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import heicConvert from 'heic-convert';
+import { del, put } from '@vercel/blob';
 import type { CustomQrItem, FullSiteDatabase, GuestbookStatus, MediaAsset, SiteContentBundle } from './src/types/site.ts';
 import {
   extractBearerToken,
@@ -76,7 +77,7 @@ async function createApp() {
     next();
   });
 
-  app.use(express.json({ limit: '16mb' }));
+  app.use(express.json({ limit: '18mb' }));
   app.use(IS_VERCEL_RUNTIME ? '/api/uploads' : '/uploads', express.static(UPLOADS_DIR));
 
   // Transparently decode .HEIC/.heic local assets to JPEG with disk cache so all browsers render them
@@ -370,9 +371,11 @@ async function createApp() {
       return;
     }
 
+    let contentType = mime;
     if (mime === 'image/heic' || mime === 'image/heif') {
       try {
         buffer = await heicConvert({ buffer, format: 'JPEG', quality: 0.92 });
+        contentType = 'image/jpeg';
       } catch {
         res.status(400).json({ error: 'تعذر معالجة صورة HEIC.' });
         return;
@@ -380,37 +383,54 @@ async function createApp() {
     }
 
     const safeFileName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${allowed.ext}`;
-    const resolvedTarget = path.resolve(UPLOADS_DIR, safeFileName);
-    if (!resolvedTarget.startsWith(UPLOADS_DIR + path.sep)) {
-      res.status(400).json({ error: 'مسار غير صالح.' });
-      return;
-    }
-
-    fs.writeFileSync(resolvedTarget, buffer);
-
+    const blob = await put(
+      `khaled-algomai/profile-media/${safeFileName}`,
+      new Blob([new Uint8Array(buffer)], { type: contentType }),
+      { access: 'public', contentType },
+    );
     const asset: MediaAsset = {
       id: `med-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       name: fileName.slice(0, 120) || safeFileName,
-      url: `${IS_VERCEL_RUNTIME ? '/api' : ''}/uploads/${safeFileName}`,
+      url: blob.url,
       type: allowed.type,
       sizeBytes: buffer.byteLength,
       createdAt: new Date().toISOString(),
       folder: folder || 'مرفوعات',
     };
 
-    const db = await siteRepository.addMediaAsset(asset);
-    res.status(201).json({ asset, db });
+    try {
+      const db = await siteRepository.addMediaAsset(asset);
+      res.status(201).json({ asset, db });
+    } catch (error) {
+      await del(blob.url).catch(() => undefined);
+      throw error;
+    }
   }));
 
   app.delete('/api/admin/media/:id', requireAdmin, asyncRoute(async (req, res) => {
     const id = req.params.id;
     const dbBefore = await siteRepository.getDatabase();
     const target = dbBefore.mediaLibrary.find((m) => m.id === id);
-    if (target && /^\/(?:api\/)?uploads\//.test(target.url)) {
-      const filePart = path.basename(target.url);
-      const resolvedTarget = path.resolve(UPLOADS_DIR, filePart);
-      if (resolvedTarget.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolvedTarget)) {
-        fs.unlinkSync(resolvedTarget);
+    if (target) {
+      let managedBlobUrl = false;
+      try {
+        const parsedUrl = new URL(target.url);
+        managedBlobUrl =
+          parsedUrl.protocol === 'https:' &&
+          parsedUrl.hostname.endsWith('.public.blob.vercel-storage.com') &&
+          parsedUrl.pathname.startsWith('/khaled-algomai/profile-media/');
+      } catch {
+        managedBlobUrl = false;
+      }
+
+      if (managedBlobUrl) {
+        await del(target.url);
+      } else if (/^\/(?:api\/)?uploads\//.test(target.url)) {
+        const filePart = path.basename(target.url);
+        const resolvedTarget = path.resolve(UPLOADS_DIR, filePart);
+        if (resolvedTarget.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolvedTarget)) {
+          fs.unlinkSync(resolvedTarget);
+        }
       }
     }
     const db = await siteRepository.deleteMediaAsset(id);
