@@ -9,7 +9,7 @@ import type {
   MediaAsset,
   SiteContentBundle,
 } from '../src/types/site.ts';
-import { createInitialDatabase } from './defaultData.ts';
+import { createInitialDatabase, DEFAULT_PROFILE_PORTRAIT_URL } from './defaultData.ts';
 import { db, SITE_OWNER_ID } from './db.ts';
 import { siteState } from './schema.ts';
 
@@ -50,12 +50,36 @@ function getInitialDatabase(): FullSiteDatabase {
   return createInitialDatabase();
 }
 
+const LEGACY_DEFAULT_PORTRAIT_URL = '/assets/aistudio/IMG_0144_3c59951a.HEIC';
+
+function migrateDefaultPortrait(database: FullSiteDatabase): FullSiteDatabase {
+  let changed = false;
+  const updateBundle = (bundle: SiteContentBundle) => {
+    if (bundle.profile.portraitUrl !== LEGACY_DEFAULT_PORTRAIT_URL) return bundle;
+    changed = true;
+    return {
+      ...bundle,
+      profile: { ...bundle.profile, portraitUrl: DEFAULT_PROFILE_PORTRAIT_URL },
+    };
+  };
+  const published = updateBundle(database.published);
+  const draft = updateBundle(database.draft);
+  const mediaLibrary = database.mediaLibrary.map((asset) => {
+    if (asset.id !== 'med-khaled-portrait' || asset.url !== LEGACY_DEFAULT_PORTRAIT_URL) return asset;
+    changed = true;
+    return { ...asset, url: DEFAULT_PROFILE_PORTRAIT_URL };
+  });
+
+  return changed ? { ...database, published, draft, mediaLibrary } : database;
+}
+
 class NeonSiteRepository implements SiteDataRepository {
   async initialize(): Promise<void> {
     await db
       .insert(siteState)
       .values({ id: SITE_ROW_ID, userId: SITE_OWNER_ID, payload: getInitialDatabase() })
       .onConflictDoNothing();
+    await this.mutateDatabase(migrateDefaultPortrait);
   }
 
   private async readDatabase(): Promise<FullSiteDatabase> {
@@ -82,6 +106,7 @@ class NeonSiteRepository implements SiteDataRepository {
 
       if (!record) throw new Error('Site data has not been initialized.');
       const updated = update(record.payload);
+      if (updated === record.payload) return record.payload;
       await transaction
         .update(siteState)
         .set({ payload: updated, updatedAt: new Date() })
